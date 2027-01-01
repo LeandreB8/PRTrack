@@ -18,11 +18,15 @@ function PRTrackShell() {
   const data = usePRTrackData();
 
   useEffect(() => {
-    void ensureSeedData().then(() => {
-      if (isSyncConfigured() && navigator.onLine) {
-        void syncNow().catch(() => {});
-      }
-    });
+    void ensureSeedData()
+      .catch((err) => {
+        console.error('PRTrack seed error:', err);
+      })
+      .finally(() => {
+        if (isSyncConfigured() && navigator.onLine) {
+          void syncNow().catch(() => {});
+        }
+      });
 
     const handleOnline = () => {
       if (isSyncConfigured()) {
@@ -57,6 +61,20 @@ function PRTrackShell() {
         {data.isLoading ? (
           <div className="flex items-center justify-center py-20 text-sm font-medium text-slate-400">
             Chargement de PRTrack…
+          </div>
+        ) : data.error ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-center dark:border-rose-500/30 dark:bg-rose-500/10">
+            <p className="text-sm font-bold text-rose-700 dark:text-rose-300">
+              Impossible de lire la base locale
+            </p>
+            <p className="mt-1 text-xs text-rose-600/90 dark:text-rose-300/80">{data.error}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-3 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white"
+            >
+              Recharger l’application
+            </button>
           </div>
         ) : (
           <>
