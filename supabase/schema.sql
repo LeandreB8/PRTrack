@@ -67,6 +67,10 @@ create index if not exists idx_measurements_updated_at on public.measurements (u
 create index if not exists idx_measurements_athlete_exercise_date
   on public.measurements (athlete_id, exercise_id, date);
 
+-- Droits d'accès au schéma et aux tables pour la clé publique Supabase (anon / publishable).
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.athletes, public.exercises, public.measurements to anon, authenticated;
+
 -- Politiques d'accès sans compte (adapté pour un usage perso / groupe d'amis privé).
 -- IMPORTANT : ne partagez l'URL de votre app et la clé qu'avec votre groupe d'amis.
 alter table public.athletes enable row level security;
@@ -75,12 +79,12 @@ alter table public.measurements enable row level security;
 
 drop policy if exists "prtrack_public_athletes" on public.athletes;
 create policy "prtrack_public_athletes" on public.athletes
-  for all using (true) with check (true);
+  for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "prtrack_public_exercises" on public.exercises;
 create policy "prtrack_public_exercises" on public.exercises
-  for all using (true) with check (true);
+  for all to anon, authenticated using (true) with check (true);
 
 drop policy if exists "prtrack_public_measurements" on public.measurements;
 create policy "prtrack_public_measurements" on public.measurements
-  for all using (true) with check (true);
+  for all to anon, authenticated using (true) with check (true);
