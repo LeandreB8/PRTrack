@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Cloud, CloudOff, Moon, RefreshCw, Sun } from 'lucide-react';
-import { isSyncConfigured, subscribeSyncStatus, syncNow } from '../db/sync';
+import { getSyncState, isSyncConfigured, subscribeSyncStatus, syncNow } from '../db/sync';
 import { useUndoToast } from '../hooks/useUndoToast';
 
 interface TopBarProps {
@@ -11,7 +11,9 @@ interface TopBarProps {
 export function TopBar({ theme, onToggleTheme }: TopBarProps) {
   const { showToast } = useUndoToast();
   const [syncConfigured, setSyncConfigured] = useState(() => isSyncConfigured());
-  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'error'>('idle');
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'error'>(
+    () => getSyncState().status
+  );
 
   useEffect(() => {
     const unsub = subscribeSyncStatus((state) => {

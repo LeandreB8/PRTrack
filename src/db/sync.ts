@@ -221,19 +221,47 @@ export interface SyncResult {
   syncedAt: string;
 }
 
-type SyncListener = (state: { status: 'idle' | 'syncing' | 'error'; error?: string; syncedAt?: string }) => void;
+type SyncState = { status: 'idle' | 'syncing' | 'error'; error?: string; syncedAt?: string };
+type SyncListener = (state: SyncState) => void;
 const listeners = new Set<SyncListener>();
+let currentSyncState: SyncState = { status: 'idle' };
+
+export function getSyncState(): SyncState {
+  return currentSyncState;
+}
 
 export function subscribeSyncStatus(listener: SyncListener): () => void {
   listeners.add(listener);
+  listener(currentSyncState);
   return () => {
     listeners.delete(listener);
   };
 }
 
-function emitSyncStatus(state: Parameters<SyncListener>[0]) {
+function emitSyncStatus(state: SyncState) {
+  currentSyncState = state;
   listeners.forEach((fn) => fn(state));
 }
+
+const SYNC_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+let activeSyncPromise: Promise<SyncResult> | null = null;
 
 export async function testSupabaseConnection(config: SupabaseConfig): Promise<void> {
   const client = createClient(config.url.trim(), config.anonKey.trim(), {
@@ -248,6 +276,10 @@ export async function testSupabaseConnection(config: SupabaseConfig): Promise<vo
  * Ne supprime jamais de données localement : les suppressions passent par deletedAt.
  */
 export async function syncNow(): Promise<SyncResult> {
+  if (activeSyncPromise) {
+    return activeSyncPromise;
+  }
+
   const client = getClient();
   if (!client) {
     throw new Error('Supabase n’est pas configuré.');
@@ -255,7 +287,7 @@ export async function syncNow(): Promise<SyncResult> {
 
   emitSyncStatus({ status: 'syncing' });
 
-  try {
+  const run = async (): Promise<SyncResult> => {
     const lastSyncedAt = await getLastSyncedAt();
     const syncStartedAt = new Date().toISOString();
 
@@ -341,11 +373,23 @@ export async function syncNow(): Promise<SyncResult> {
 
     emitSyncStatus({ status: 'idle', syncedAt: syncStartedAt });
     return { pushed, pulled, syncedAt: syncStartedAt };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Erreur de synchronisation';
-    emitSyncStatus({ status: 'error', error: message });
-    throw err;
-  }
+  };
+
+  activeSyncPromise = withTimeout(
+    run(),
+    SYNC_TIMEOUT_MS,
+    'Délai de synchro dépassé (vérifiez la connexion)'
+  )
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : 'Erreur de synchronisation';
+      emitSyncStatus({ status: 'error', error: message });
+      throw err;
+    })
+    .finally(() => {
+      activeSyncPromise = null;
+    });
+
+  return activeSyncPromise;
 }
 
 let syncTimer: number | null = null;
